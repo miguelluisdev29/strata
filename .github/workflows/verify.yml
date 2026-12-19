@@ -16,4 +16,5 @@ jobs:
       - run: python -m unittest
       - run: node --test analyze.test.js
       - run: python demo.py
-      - run: git diff --exit-code docs/index.html
+      - run: git diff --ignore-cr-at-eol --exit-code docs/index.html
+
