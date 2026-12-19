@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Strata · Git replay</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#a3ffd4;--line:#2a3033;--dim:#acb7bc;accent-color:var(--mint);scrollbar-color:#535f65 #111517}
+body{margin:0;background:#101416;color:#f4f7f6;font:15px/1.5 "Segoe UI",sans-serif}
+::selection{background:var(--mint);color:#101416}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+header,footer,.row,button,.controls{display:flex;align-items:center;gap:12px}
+header,footer{padding:0 3vw;background:#14191b}
+header{height:70px;border-bottom:1px solid var(--line)}
+strong{font-size:24px;letter-spacing:-.04em}
+#repo{border-left:1px solid #42494c;padding-left:20px;margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+small,code,time,#position,select{font:13px/1.5 Consolas,monospace;color:var(--dim)}
+.end{margin-left:auto;white-space:nowrap}
+main{display:grid;grid-template-columns:1fr clamp(330px,29vw,450px);height:max(555px,calc(100dvh - 195px))}
+section{position:relative;min-width:0;background:#0d1113;overflow:hidden}
+#map{width:100%;height:100%;display:block}
+#map g{cursor:pointer}
+#map g:hover circle,#map g:focus circle{stroke:white;stroke-width:3}
+aside{border-left:1px solid var(--line);padding:30px clamp(20px,2.3vw,44px);overflow:auto;min-width:0}
+h1{font-size:clamp(23px,2vw,32px);line-height:1.2;letter-spacing:-.03em;margin:15px 0;overflow-wrap:anywhere}
+h2{font-size:16px;font-weight:600;margin:0}
+p{color:var(--dim);font-size:14px;margin:6px 0 14px}
+hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+button,select{cursor:pointer;background:none;color:inherit;border:0;padding:0;font:inherit}
+button:hover{color:var(--mint)}
+button:disabled{opacity:.4;cursor:default}
+.file{width:100%;padding:9px 2px;text-align:left}
+.file span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font:14px Consolas,monospace}
+.file i{width:9px;height:9px;border-radius:50%;flex:none}
+.file small{margin-left:auto;white-space:nowrap}
+#hash,#plus,#back{color:var(--mint)}
+#minus{color:#ff9a85}
+#detail{overflow-wrap:anywhere}
+#back{margin-bottom:14px}
+#caption{position:absolute;left:3vw;top:22px;pointer-events:none}
+#caption b{font-weight:500}
+#caption small{display:block}
+footer{min-height:125px;border-top:1px solid var(--line);gap:3vw}
+.controls button{width:36px;height:44px;justify-content:center}
+.controls svg{width:19px;fill:currentColor}
+#play{background:var(--mint);color:#0d1714;border-radius:50%;width:54px;height:54px}
+#play:hover{background:white}
+select{background:#14191b;font:14px Consolas,monospace;padding:8px}
+.track{flex:1;min-width:0}
+#bars{width:100%;height:42px;display:block}
+input{display:block;width:100%;height:16px;margin:0;cursor:pointer}
+#tip{position:absolute;background:#252d30;padding:6px 10px;border:1px solid #516066;border-radius:6px;pointer-events:none;max-width:80%;overflow-wrap:anywhere}
+@media(max-width:850px){
+main{display:flex;flex-direction:column;height:auto}
+section{height:clamp(340px,76vw,540px)}
+aside{border:0;border-top:1px solid var(--line);padding:20px;overflow:visible}
+header{height:58px;gap:7px}#repo{padding-left:10px;margin:0;font-size:13px}
+#caption{top:6px;font-size:13px}#caption small{font-size:11px}
+footer{position:sticky;bottom:0;flex-direction:column-reverse;gap:0;padding:8px 16px;min-height:0}
+.track{width:100%}#bars{height:22px}#play{height:42px;width:42px}
+.controls{gap:18px}small,time,#position{font-size:12px}
+}
+</style>
+<header>
+<svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#a3ffd4" stroke-width="3"><path d="M2 10 17 3 32 10 17 17Z M2 17 17 24 32 17 M2 24 17 31 32 24"/></svg>
+<strong>Strata</strong><span id="repo"></span><small class="end" id="mode"></small>
+</header>
+<main>
+<section>
+<div id="caption"><b>Change map</b><small id="count"></small></div>
+<svg id="map" viewBox="-380 -305 760 610" aria-label="Files grouped by top-level directory"></svg>
+<code hidden id="tip"></code>
+</section>
+<aside>
+<div class="row"><code id="hash"></code><time class="end" id="date"></time></div>
+<h1 id="subject"></h1>
+<div class="row"><small id="changed"></small><code id="plus"></code><code id="minus"></code></div>
+<hr>
+<div id="detail"></div>
+</aside>
+</main>
+<footer>
+<div class="controls">
+<button id="prev" aria-label="Previous commit"><svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zM20 4 8 12l12 8z"/></svg></button>
+<button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="icon" d="M6 2 22 12 6 22Z"/></svg></button>
+<button id="next" aria-label="Next commit"><svg viewBox="0 0 24 24"><path d="M17 4h3v16h-3zM4 4l12 8-12 8z"/></svg></button>
+<select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value=".5">0.5×</option></select>
+</div>
+<div class="track">
+<svg id="bars" preserveAspectRatio="none" aria-hidden="true"></svg>
+<input type="range" min="1" id="seek" aria-label="Commit">
+<div class="row"><small id="start"></small><span class="end" id="position"></span><small class="end" id="finish"></small></div>
+</div>
+</footer>
+<script>
+"use strict";
+const data = /*DATA*/;
+/*ENGINE*/
+const $ = id => document.getElementById(id);
+const commits = data.commits, total = commits.length;
+const colors = ["#91f5c7","#a7abff","#ff987b","#f3d079","#65cfff","#ef96cf","#b8d97e"];
+const folder = path => path.includes("/") ? path.split("/")[0] : ".";
+const full = analyze(commits);
+const dirs = [...new Set(full.map(f=>folder(f.path)))].sort();
+const palette = new Map(dirs.map((d,i)=>[d,colors[i%colors.length]]));
+const color = path => palette.get(folder(path));
+const topFiles = full.slice(0,100).sort((a,b)=>folder(a.path).localeCompare(folder(b.path)) || a.path.localeCompare(b.path));
+const groups = [...new Set(topFiles.map(f=>folder(f.path)))];
+const tau = Math.PI*2, gap = Math.min(.08,2/groups.length);
+const step = (tau-gap*groups.length)/topFiles.length;
+const points = new Map();
+const polar = (a,r) => [Math.sin(a)*r,-Math.cos(a)*r];
+const sectors = [];
+let angle = gap/2;
+for(const group of groups){
+  const start = angle;
+  for(const f of topFiles.filter(f=>folder(f.path)===group)){
+    points.set(f.path,polar(angle+step/2,202));
+    angle+=step;
+  }
+  sectors.push({group,start,end:angle});
+  angle+=gap;
+}
+function svg(parent,tag,attrs,text){
+  const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+  for(const [key,value] of Object.entries(attrs)) el.setAttribute(key,value);
+  if(text!==undefined) el.textContent=text;
+  parent.append(el);
+  return el;
+}
+function element(tag,text,cls){
+  const el=document.createElement(tag);
+  if(cls) el.className=cls;
+  el.textContent=text;
+  return el;
+}
+let frame=total, timer, selected=null;
+function inspect(path){
+  stop();
+  selected=path;
+  draw();
+  if(innerWidth<=850) $("detail").scrollIntoView({block:"start"});
+  else document.querySelector("aside").scrollTop=0;
+}
+function drawMap(files,active){
+  const map=$("map");
+  map.replaceChildren();
+  $("tip").hidden=true;
+
+  const visible=files.filter(f=>points.has(f.path));
+  $("count").textContent=visible.length+" of "+files.length+" paths";
+  for(const r of [80,140,202,229])
+    svg(map,"circle",{r,fill:"none",stroke:"#253035","stroke-dasharray":r===229?"1 5":"2 6"});
+  for(const {group,start,end} of sectors){
+    const mid=(start+end)/2, [x,y]=polar(mid,258), fill=palette.get(group);
+    const appeared=visible.some(f=>folder(f.path)===group);
+    if(!appeared) continue;
+    svg(map,"path",{d:"M"+polar(start,223)+" A223 223 0 "+Number(end-start>Math.PI)+" 1 "+polar(end,223),fill:"none",stroke:fill,"stroke-width":4});
+    if(end-start>.28 || groups.length<9)
+      svg(map,"text",{x,y,fill,"font-size":17,"font-family":"Consolas,monospace","text-anchor":Math.abs(x)<42?"middle":x>0?"start":"end","dominant-baseline":"middle"},group==="."?"root":group.slice(0,9));
+  }
+  const links=[];
+  for(const f of visible) for(const [other,n] of f.pairs){
+    if(f.path>=other || !points.has(other)) continue;
+    const hot=selected ? [other,f.path].includes(selected) : active.has(other)&&active.has(f.path);
+    links.push({a:f.path,b:other,n,hot});
+  }
+  links.sort((a,b)=>Number(b.hot)-Number(a.hot)||b.n-a.n);
+  for(const {a,b,n,hot} of links.slice(0,450).reverse()){
+    const [x,y]=points.get(a),[u,v]=points.get(b);
+    const line=svg(map,"path",{d:"M"+[x,y]+" Q"+[(x+u)*.21,(y+v)*.21]+" "+[u,v],
+      stroke:hot?"#e1fff1":color(a),fill:"none",opacity:hot?.87:selected?.045:Math.min(.44,.11+n*.045),
+      "stroke-width":hot?1.9:Math.min(3,.6+n*.24)});
+    if(timer && hot && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      line.animate([{strokeDasharray:"0 600"},{strokeDasharray:"600 600"}],{duration:450/+$("speed").value});
+  }
+  for(const f of visible){
+    const [cx,cy]=points.get(f.path), hot=selected?selected===f.path:active.has(f.path);
+    const g=svg(map,"g",{role:"button",tabindex:0,"aria-label":f.path});
+    const r=Math.min(9,2.6+Math.sqrt(f.touches)*1.1);
+    if(hot) svg(g,"circle",{cx,cy,r:r+5,stroke:color(f.path),fill:"none"});
+    svg(g,"circle",{cx,cy,r,fill:hot?"white":color(f.path)});
+    svg(g,"circle",{cx,cy,r:Math.max(8,r),fill:"transparent"});
+    if(hot && timer && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      g.animate([{opacity:.2},{opacity:1}],{duration:350/+$("speed").value});
+    g.onclick=()=>inspect(f.path);
+    g.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();inspect(f.path)}};
+    g.onmouseenter=g.onfocus=()=>{
+      const t=$("tip");
+      t.textContent=f.path+" · "+f.touches+" commits";
+      t.hidden=false;
+      t.style.left=Math.min(map.clientWidth-t.offsetWidth-6,Math.max(6,g.getBoundingClientRect().left))+"px";
+      t.style.top=Math.max(0,g.getBoundingClientRect().top-map.getBoundingClientRect().top-36)+"px";
+    };
+    g.onmouseleave=g.onblur=()=>$("tip").hidden=true;
+  }
+}
+function fileRow(path,value){
+  const row=element("button","","file"), dot=element("i","");
+  dot.style.background=color(path);
+  row.title=path;
+  row.append(dot,element("span",path),element("small",value));
+  row.onclick=()=>inspect(path);
+  return row;
+}
+function draw(){
+  const c=commits[frame-1], files=analyze(commits.slice(0,frame));
+  const focus=files.find(f=>f.path===selected);
+  if(!focus) selected=null;
+  drawMap(files,new Set(c.files.map(row=>row[0])));
+  $("hash").textContent=c.id;
+  $("date").textContent=c.date;
+  $("subject").textContent=c.title || "Untitled commit";
+  $("changed").textContent=c.files.length+" file"+(c.files.length===1?"":"s");
+  $("plus").textContent="+"+c.files.reduce((s,r)=>s+r[1],0);
+  $("minus").textContent="−"+c.files.reduce((s,r)=>s+r[2],0);
+  const panel=$("detail");
+  panel.replaceChildren();
+  if(focus){
+    const back=element("button","Back to activity");
+    back.id="back";
+    back.onclick=()=>inspect(null);
+    panel.append(back,element("h2",focus.path),element("p",focus.touches+" commits · "+focus.churn+" lines changed"),
+      element("h2","Changed together"),element("p","Shared commits out of "+focus.eligible+" edits touching up to 30 paths."));
+    if(!focus.pairs.size) panel.append(element("p","No shared changes yet."));
+    for(const [path,n] of [...focus.pairs].sort((a,b)=>b[1]-a[1]))
+      panel.append(fileRow(path,n+" / "+focus.eligible));
+  }else{
+    panel.append(element("h2","Most active files"),element("p","Select a file to trace shared changes."));
+    for(const f of files.slice(0,6)) panel.append(fileRow(f.path,f.touches+(f.touches===1?" commit":" commits")));
+    if(!files.length) panel.append(element("p","No file changes yet."));
+    panel.append(element("hr",""),element("h2","In this commit"));
+    for(const [path,a,d] of c.files.slice(0,100)) panel.append(fileRow(path,"+"+a+" −"+d));
+    if(c.files.length>100) panel.append(element("p","First 100 paths shown."));
+  }
+  $("position").textContent=frame+" / "+total;
+  $("seek").value=frame;
+  $("prev").disabled=frame===1;
+  $("next").disabled=frame===total;
+  $("progress").setAttribute("width",frame);
+}
+function stop(){
+  clearInterval(timer);
+  timer=null;
+  $("icon").setAttribute("d","M6 2 22 12 6 22Z");
+  $("play").setAttribute("aria-label",frame===total?"Replay":"Play");
+}
+function jump(value){
+  stop();
+  frame=Math.min(total,Math.max(1,value));
+  draw();
+  stop();
+}
+function play(){
+  if(timer) return stop();
+  if(frame===total) frame=1;
+  selected=null;
+  document.querySelector("aside").scrollTop=0;
+  $("icon").setAttribute("d","M5 3h5v18H5zM14 3h5v18h-5z");
+  $("play").setAttribute("aria-label","Pause");
+  timer=setInterval(()=>{
+    frame++;
+    if(frame===total) stop();
+    draw();
+  },850/+$("speed").value);
+  draw();
+}
+$("repo").textContent=data.name;
+$("mode").textContent=data.demo?"Synthetic demo":"Local replay";
+$("seek").max=total;
+$("seek").oninput=e=>jump(+e.target.value);
+$("prev").onclick=()=>jump(frame-1);
+$("next").onclick=()=>jump(frame+1);
+$("play").onclick=play;
+$("play").disabled=total===1;
+$("speed").onchange=()=>{if(timer){stop();play()}};
+$("start").textContent=commits[0].date;
+$("finish").textContent=commits[total-1].date;
+document.onkeydown=e=>{
+  if(e.target!==document.body) return;
+  if(e.key===" " && total>1){e.preventDefault();play()}
+  if(e.key==="ArrowLeft") jump(frame-1);
+  if(e.key==="ArrowRight") jump(frame+1);
+};
+const bars=$("bars");
+bars.setAttribute("viewBox","0 0 "+total+" 40");
+const mask=svg(svg(bars,"defs",{}),"clipPath",{id:"played"});
+svg(mask,"rect",{id:"progress",height:40});
+const heights=commits.map(c=>Math.sqrt(c.files.reduce((s,r)=>s+r[1]+r[2],1)));
+const peak=heights.reduce((peak,h)=>Math.max(peak,h),1);
+const d=heights.map((h,i)=>"M"+(i+.5)+" 40v-"+(h/peak*40)).join("");
+svg(bars,"path",{d,stroke:"#414b50","stroke-width":.73});
+svg(bars,"path",{d,stroke:"#91e8c1","stroke-width":.73,"clip-path":"url(#played)"});
+jump(total);
+</script>
+</html>
+
