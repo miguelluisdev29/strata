@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Strata · Git replay</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#a3ffd4;--line:#2a3033;--dim:#acb7bc;accent-color:var(--mint);scrollbar-color:#535f65 #111517}
+body{margin:0;background:#101416;color:#f4f7f6;font:15px/1.5 "Segoe UI",sans-serif}
+::selection{background:var(--mint);color:#101416}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+header,footer,.row,button,.controls{display:flex;align-items:center;gap:12px}
+header,footer{padding:0 3vw;background:#14191b}
+header{height:70px;border-bottom:1px solid var(--line)}
+strong{font-size:24px;letter-spacing:-.04em}
+#repo{border-left:1px solid #42494c;padding-left:20px;margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+small,code,time,#position,select{font:13px/1.5 Consolas,monospace;color:var(--dim)}
+.end{margin-left:auto;white-space:nowrap}
+main{display:grid;grid-template-columns:1fr clamp(330px,29vw,450px);height:max(555px,calc(100dvh - 195px))}
+section{position:relative;min-width:0;background:#0d1113;overflow:hidden}
+#map{width:100%;height:100%;display:block}
+#map g{cursor:pointer}
+#map g:hover circle,#map g:focus circle{stroke:white;stroke-width:3}
+aside{border-left:1px solid var(--line);padding:30px clamp(20px,2.3vw,44px);overflow:auto;min-width:0}
+h1{font-size:clamp(23px,2vw,32px);line-height:1.2;letter-spacing:-.03em;margin:15px 0;overflow-wrap:anywhere}
+h2{font-size:16px;font-weight:600;margin:0}
+p{color:var(--dim);font-size:14px;margin:6px 0 14px}
+hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+button,select{cursor:pointer;background:none;color:inherit;border:0;padding:0;font:inherit}
+button:hover{color:var(--mint)}
+button:disabled{opacity:.4;cursor:default}
+.file{width:100%;padding:9px 2px;text-align:left}
+.file span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font:14px Consolas,monospace}
+.file i{width:9px;height:9px;border-radius:50%;flex:none}
+.file small{margin-left:auto;white-space:nowrap}
+#hash,#plus,#back{color:var(--mint)}
+#minus{color:#ff9a85}
+#detail{overflow-wrap:anywhere}
+#back{margin-bottom:14px}
+#caption{position:absolute;left:3vw;top:22px;pointer-events:none}
+#caption b{font-weight:500}
+#caption small{display:block}
+footer{min-height:125px;border-top:1px solid var(--line);gap:3vw}
+.controls button{width:36px;height:44px;justify-content:center}
+.controls svg{width:19px;fill:currentColor}
+#play{background:var(--mint);color:#0d1714;border-radius:50%;width:54px;height:54px}
+#play:hover{background:white}
+select{background:#14191b;font:14px Consolas,monospace;padding:8px}
+.track{flex:1;min-width:0}
+#bars{width:100%;height:42px;display:block}
+input{display:block;width:100%;height:16px;margin:0;cursor:pointer}
+#tip{position:absolute;background:#252d30;padding:6px 10px;border:1px solid #516066;border-radius:6px;pointer-events:none;max-width:80%;overflow-wrap:anywhere}
+@media(max-width:850px){
+main{display:flex;flex-direction:column;height:auto}
+section{height:clamp(340px,76vw,540px)}
+aside{border:0;border-top:1px solid var(--line);padding:20px;overflow:visible}
+header{height:58px;gap:7px}#repo{padding-left:10px;margin:0;font-size:13px}
+#caption{top:6px;font-size:13px}#caption small{font-size:11px}
+footer{position:sticky;bottom:0;flex-direction:column-reverse;gap:0;padding:8px 16px;min-height:0}
+.track{width:100%}#bars{height:22px}#play{height:42px;width:42px}
+.controls{gap:18px}small,time,#position{font-size:12px}
+}
+</style>
+<header>
+<svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#a3ffd4" stroke-width="3"><path d="M2 10 17 3 32 10 17 17Z M2 17 17 24 32 17 M2 24 17 31 32 24"/></svg>
+<strong>Strata</strong><span id="repo"></span><small class="end" id="mode"></small>
+</header>
+<main>
+<section>
+<div id="caption"><b>Change map</b><small id="count"></small></div>
+<svg id="map" viewBox="-380 -305 760 610" aria-label="Files grouped by top-level directory"></svg>
+<code hidden id="tip"></code>
+</section>
+<aside>
+<div class="row"><code id="hash"></code><time class="end" id="date"></time></div>
+<h1 id="subject"></h1>
+<div class="row"><small id="changed"></small><code id="plus"></code><code id="minus"></code></div>
+<hr>
+<div id="detail"></div>
+</aside>
+</main>
+<footer>
+<div class="controls">
+<button id="prev" aria-label="Previous commit"><svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zM20 4 8 12l12 8z"/></svg></button>
+<button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="icon" d="M6 2 22 12 6 22Z"/></svg></button>
+<button id="next" aria-label="Next commit"><svg viewBox="0 0 24 24"><path d="M17 4h3v16h-3zM4 4l12 8-12 8z"/></svg></button>
+<select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value=".5">0.5×</option></select>
+</div>
+<div class="track">
+<svg id="bars" preserveAspectRatio="none" aria-hidden="true"></svg>
+<input type="range" min="1" id="seek" aria-label="Commit">
+<div class="row"><small id="start"></small><span class="end" id="position"></span><small class="end" id="finish"></small></div>
+</div>
+</footer>
+<script>
+"use strict";
+const data = {"name": "pulse-studio", "commits": [{"id": "82fd564", "title": "Restore filter after noise resets", "files": [["audio/filter.ts", 4, 24], ["audio/noise.ts", 47, 4], ["audio/mixer.ts", 55, 19], ["studio/transport.ts", 44, 6]], "date": "2025-01-03"}, {"id": "ef0a3dc", "title": "Handle chorus changes in reverb", "files": [["audio/chorus.ts", 68, 5], ["audio/reverb.ts", 8, 23], ["storage/cache.ts", 33, 35], ["storage/export.ts", 91, 3]], "date": "2025-01-05"}, {"id": "abd8121", "title": "Restore pan after delay resets", "files": [["audio/pan.ts", 23, 38], ["audio/delay.ts", 17, 36], ["audio/reverb.ts", 92, 25], ["audio/input.ts", 70, 27], ["studio/zoom.ts", 31, 15], ["studio/transport.ts", 88, 7]], "date": "2025-01-07"}, {"id": "218158c", "title": "Reduce allocations in chorus and delay", "files": [["audio/chorus.ts", 26, 11], ["audio/delay.ts", 52, 21], ["audio/gain.ts", 58, 5], ["audio/pan.ts", 67, 30], ["audio/output.ts", 54, 29]], "date": "2025-01-09"}, {"id": "52227a4", "title": "Handle output changes in input", "files": [["audio/output.ts", 67, 6], ["audio/input.ts", 75, 33], ["audio/limiter.ts", 39, 26], ["audio/eq.ts", 30, 26], ["midi/device.ts", 40, 34], ["midi/mapping.ts", 46, 29], ["audio/mixer.ts", 9, 4], ["studio/transport.ts", 7, 21]], "date": "2025-01-11"}, {"id": "dbb098f", "title": "Connect envelope to reverb", "files": [["audio/envelope.ts", 1, 16], ["audio/reverb.ts", 66, 34], ["audio/filter.ts", 8, 10], ["midi/control.ts", 35, 7], ["midi/mapping.ts", 65, 16]], "date": "2025-01-13"}, {"id": "76fd7e8", "title": "Connect clipboard to selection", "files": [["studio/clipboard.ts", 20, 29], ["studio/selection.ts", 24, 23], ["studio/ruler.ts", 49, 9]], "date": "2025-01-15"}, {"id": "6457f28", "title": "Refactor history and editor", "files": [["studio/history.ts", 91, 35], ["studio/editor.ts", 78, 36], ["studio/clipboard.ts", 70, 29], ["ui/button.ts", 3, 26], ["ui/waveform.ts", 60, 31]], "date": "2025-01-17"}, {"id": "b8b984c", "title": "Test limiter during delay updates", "files": [["audio/limiter.ts", 67, 29], ["audio/delay.ts", 60, 13], ["audio/noise.ts", 53, 37], ["storage/codec.ts", 90, 19], ["storage/export.ts", 57, 17], ["audio/mixer.ts", 71, 7], ["studio/transport.ts", 86, 15]], "date": "2025-01-19"}, {"id": "4d50d47", "title": "Restore clipboard after timeline resets", "files": [["studio/clipboard.ts", 16, 28], ["studio/timeline.ts", 63, 31]], "date": "2025-01-21"}, {"id": "dd65507", "title": "Restore input after noise resets", "files": [["audio/input.ts", 46, 2], ["audio/noise.ts", 42, 19], ["audio/reverb.ts", 22, 24], ["audio/envelope.ts", 65, 29], ["ui/piano.ts", 5, 0], ["ui/button.ts", 9, 6]], "date": "2025-01-23"}, {"id": "2f8fc83", "title": "Refactor session and clipboard", "files": [["studio/session.ts", 22, 28], ["studio/clipboard.ts", 51, 6], ["sync/broadcast.ts", 82, 29], ["sync/socket.ts", 83, 19]], "date": "2025-01-25"}, {"id": "c949af6", "title": "Refactor envelope and reverb", "files": [["audio/envelope.ts", 28, 20], ["audio/reverb.ts", 15, 29], ["audio/sample.ts", 49, 11], ["audio/mixer.ts", 29, 12], ["studio/transport.ts", 10, 35]], "date": "2025-01-27"}, {"id": "442075e", "title": "Handle mixer changes in output", "files": [["audio/mixer.ts", 66, 19], ["audio/output.ts", 48, 28], ["midi/notes.ts", 22, 35], ["midi/learn.ts", 39, 37]], "date": "2025-01-29"}, {"id": "de3e88b", "title": "Connect learn to output", "files": [["midi/learn.ts", 46, 23], ["midi/output.ts", 62, 26], ["midi/notes.ts", 15, 13], ["midi/device.ts", 72, 30], ["audio/output.ts", 22, 16], ["audio/input.ts", 86, 8]], "date": "2025-01-31"}, {"id": "5e14d86", "title": "Connect ruler to layout", "files": [["studio/ruler.ts", 76, 21], ["studio/layout.ts", 72, 9], ["studio/clipboard.ts", 33, 24]], "date": "2025-02-02"}, {"id": "7b262b6", "title": "Test selection during clipboard updates", "files": [["studio/selection.ts", 84, 7], ["studio/clipboard.ts", 23, 36], ["studio/transport.ts", 84, 4], ["studio/tracks.ts", 46, 38], ["studio/ruler.ts", 39, 0], ["sync/peer.ts", 4, 1], ["sync/broadcast.ts", 39, 17], ["audio/mixer.ts", 33, 3]], "date": "2025-02-04"}, {"id": "a5f7376", "title": "Refactor delay and pan", "files": [["audio/delay.ts", 52, 16], ["audio/pan.ts", 41, 18], ["audio/limiter.ts", 27, 20], ["storage/metadata.ts", 10, 25], ["storage/export.ts", 39, 37]], "date": "2025-02-06"}, {"id": "e311876", "title": "Connect limiter to output", "files": [["audio/limiter.ts", 20, 30], ["audio/output.ts", 68, 31]], "date": "2025-02-08"}, {"id": "14ab9ab", "title": "Connect chorus to delay", "files": [["audio/chorus.ts", 15, 34], ["audio/delay.ts", 3, 27], ["audio/pitch.ts", 80, 28], ["audio/gain.ts", 53, 7]], "date": "2025-02-10"}, {"id": "f525e2d", "title": "Handle client changes in transport", "files": [["sync/client.ts", 35, 27], ["sync/transport.ts", 65, 11], ["sync/peer.ts", 56, 33], ["sync/socket.ts", 29, 27], ["audio/noise.ts", 79, 12], ["audio/eq.ts", 18, 14], ["audio/mixer.ts", 7, 35], ["studio/transport.ts", 85, 7]], "date": "2025-02-12"}, {"id": "121e514", "title": "Reduce allocations in history and ruler", "files": [["studio/history.ts", 64, 21], ["studio/ruler.ts", 16, 30], ["studio/shortcuts.ts", 1, 6]], "date": "2025-02-14"}, {"id": "ad32738", "title": "Reduce allocations in state and client", "files": [["sync/state.ts", 55, 22], ["sync/client.ts", 69, 16], ["sync/latency.ts", 14, 25], ["sync/peer.ts", 61, 26], ["audio/gain.ts", 66, 18], ["audio/reverb.ts", 27, 3]], "date": "2025-02-16"}, {"id": "9d5ca18", "title": "Test notes during input updates", "files": [["midi/notes.ts", 42, 31], ["midi/input.ts", 28, 25], ["midi/control.ts", 33, 10], ["midi/message.ts", 29, 10], ["midi/sustain.ts", 13, 22]], "date": "2025-02-18"}, {"id": "55d40da", "title": "Reduce allocations in clipboard and editor", "files": [["studio/clipboard.ts", 79, 36], ["studio/editor.ts", 75, 35], ["studio/layout.ts", 50, 1], ["audio/mixer.ts", 59, 31], ["studio/transport.ts", 83, 17]], "date": "2025-02-20"}, {"id": "bb27073", "title": "Refactor sustain and mapping", "files": [["midi/sustain.ts", 14, 14], ["midi/mapping.ts", 61, 28], ["midi/input.ts", 68, 24], ["midi/message.ts", 35, 24], ["storage/metadata.ts", 34, 23], ["storage/export.ts", 21, 5]], "date": "2025-02-22"}, {"id": "eab48e8", "title": "Restore ruler after editor resets", "files": [["studio/ruler.ts", 1, 27], ["studio/editor.ts", 85, 14], ["storage/presets.ts", 79, 31], ["storage/metadata.ts", 32, 3]], "date": "2025-02-24"}, {"id": "55f058e", "title": "Reduce allocations in control and sustain", "files": [["midi/control.ts", 34, 0], ["midi/sustain.ts", 30, 22], ["midi/device.ts", 87, 27], ["midi/notes.ts", 55, 27]], "date": "2025-02-26"}, {"id": "512178c", "title": "Refactor state and latency", "files": [["sync/state.ts", 16, 37], ["sync/latency.ts", 64, 21], ["midi/notes.ts", 10, 3], ["midi/velocity.ts", 39, 30], ["audio/mixer.ts", 89, 34], ["studio/transport.ts", 40, 29]], "date": "2025-02-28"}, {"id": "78e6a66", "title": "Connect metadata to index", "files": [["storage/metadata.ts", 58, 10], ["storage/index.ts", 58, 3], ["storage/export.ts", 46, 34], ["storage/import.ts", 26, 17], ["audio/compressor.ts", 24, 27], ["audio/eq.ts", 67, 8]], "date": "2025-03-02"}, {"id": "aedae94", "title": "Test envelope during mixer updates", "files": [["audio/envelope.ts", 1, 35], ["audio/mixer.ts", 4, 21], ["audio/delay.ts", 47, 4], ["audio/reverb.ts", 79, 9], ["audio/output.ts", 72, 27]], "date": "2025-03-04"}, {"id": "bb0118b", "title": "Restore panel after meter resets", "files": [["ui/panel.ts", 79, 25], ["ui/meter.ts", 75, 19], ["ui/dialog.ts", 37, 32], ["studio/shortcuts.ts", 64, 25], ["studio/cursor.ts", 9, 19]], "date": "2025-03-06"}, {"id": "8b9d781", "title": "Test protocol during transport updates", "files": [["sync/protocol.ts", 14, 36], ["sync/transport.ts", 89, 10], ["sync/client.ts", 18, 3], ["midi/input.ts", 17, 2], ["midi/learn.ts", 4, 9], ["audio/mixer.ts", 42, 32], ["studio/transport.ts", 81, 23]], "date": "2025-03-08"}, {"id": "2694759", "title": "Test velocity during control updates", "files": [["midi/velocity.ts", 69, 14], ["midi/control.ts", 30, 18], ["midi/output.ts", 53, 25], ["midi/message.ts", 3, 31]], "date": "2025-03-10"}, {"id": "bacd69f", "title": "Reduce allocations in input and device", "files": [["midi/input.ts", 86, 31], ["midi/device.ts", 83, 14], ["midi/notes.ts", 41, 6], ["sync/room.ts", 23, 38], ["sync/socket.ts", 90, 38]], "date": "2025-03-12"}, {"id": "5b41ac1", "title": "Handle envelope changes in delay", "files": [["audio/envelope.ts", 14, 13], ["audio/delay.ts", 66, 16], ["audio/pitch.ts", 51, 34], ["audio/filter.ts", 31, 2], ["studio/tools.ts", 13, 14], ["studio/cursor.ts", 47, 0]], "date": "2025-03-14"}, {"id": "322e337", "title": "Refactor icons and knob", "files": [["ui/icons.ts", 81, 8], ["ui/knob.ts", 58, 37], ["audio/mixer.ts", 12, 34], ["studio/transport.ts", 74, 10]], "date": "2025-03-16"}, {"id": "8841643", "title": "Restore pan after filter resets", "files": [["audio/pan.ts", 65, 4], ["audio/filter.ts", 80, 29], ["audio/reverb.ts", 42, 21], ["audio/limiter.ts", 41, 7], ["audio/sample.ts", 72, 36]], "date": "2025-03-18"}, {"id": "d9da594", "title": "Refactor spectrum and toast", "files": [["ui/spectrum.ts", 32, 31], ["ui/toast.ts", 62, 33], ["ui/menu.ts", 6, 6], ["audio/noise.ts", 71, 35], ["audio/mixer.ts", 57, 8]], "date": "2025-03-20"}, {"id": "66d4394", "title": "Reduce allocations in latency and client", "files": [["sync/latency.ts", 28, 32], ["sync/client.ts", 31, 34], ["sync/retry.ts", 13, 5]], "date": "2025-03-22"}, {"id": "f72a7d8", "title": "Connect toast to theme", "files": [["ui/toast.ts", 10, 2], ["ui/theme.ts", 4, 7], ["ui/toolbar.ts", 27, 12], ["ui/waveform.ts", 37, 32], ["ui/menu.ts", 74, 8], ["studio/selection.ts", 26, 26], ["studio/shortcuts.ts", 52, 21], ["audio/mixer.ts", 16, 2], ["studio/transport.ts", 17, 22]], "date": "2025-03-24"}, {"id": "63bea96", "title": "Test events during broadcast updates", "files": [["sync/events.ts", 51, 29], ["sync/broadcast.ts", 13, 8], ["storage/metadata.ts", 13, 26], ["storage/presets.ts", 60, 30]], "date": "2025-03-26"}, {"id": "9aefef2", "title": "Handle codec changes in index", "files": [["storage/codec.ts", 15, 2], ["storage/index.ts", 87, 17], ["storage/metadata.ts", 48, 3], ["storage/cache.ts", 48, 31]], "date": "2025-03-28"}, {"id": "45c4dec", "title": "Reduce allocations in clipboard and cursor", "files": [["studio/clipboard.ts", 22, 6], ["studio/cursor.ts", 14, 25], ["studio/editor.ts", 21, 11], ["studio/transport.ts", 79, 26], ["studio/shortcuts.ts", 85, 3], ["storage/presets.ts", 39, 30], ["storage/schema.ts", 66, 32]], "date": "2025-03-30"}, {"id": "b61b4af", "title": "Test tools during layout updates", "files": [["studio/tools.ts", 83, 6], ["studio/layout.ts", 31, 6], ["studio/timeline.ts", 60, 2], ["ui/dialog.ts", 7, 16], ["ui/icons.ts", 46, 26], ["audio/mixer.ts", 32, 0], ["studio/transport.ts", 6, 38]], "date": "2025-04-01"}, {"id": "c2730a9", "title": "Reduce allocations in import and presets", "files": [["storage/import.ts", 85, 23], ["storage/presets.ts", 18, 35]], "date": "2025-04-03"}, {"id": "1478c4a", "title": "Connect transport to peer", "files": [["sync/transport.ts", 21, 1], ["sync/peer.ts", 46, 33], ["sync/room.ts", 30, 25], ["midi/notes.ts", 15, 16], ["midi/mapping.ts", 64, 30]], "date": "2025-04-05"}, {"id": "0ab2259", "title": "Restore velocity after mapping resets", "files": [["midi/velocity.ts", 2, 36], ["midi/mapping.ts", 41, 17], ["midi/input.ts", 77, 0], ["midi/output.ts", 24, 6], ["midi/device.ts", 69, 34]], "date": "2025-04-07"}, {"id": "90740ea", "title": "Reduce allocations in selection and tracks", "files": [["studio/selection.ts", 80, 10], ["studio/tracks.ts", 26, 34], ["studio/grid.ts", 36, 27], ["studio/cursor.ts", 42, 19], ["studio/session.ts", 12, 38], ["audio/mixer.ts", 27, 6], ["studio/transport.ts", 90, 20]], "date": "2025-04-09"}, {"id": "1d5683c", "title": "Connect message to device", "files": [["midi/message.ts", 29, 22], ["midi/device.ts", 15, 11], ["midi/control.ts", 59, 5]], "date": "2025-04-11"}, {"id": "8421ede", "title": "Reduce allocations in socket and events", "files": [["sync/socket.ts", 66, 2], ["sync/events.ts", 45, 6], ["sync/protocol.ts", 88, 25], ["sync/peer.ts", 31, 15], ["sync/queue.ts", 31, 35], ["studio/tracks.ts", 28, 25], ["studio/session.ts", 3, 16]], "date": "2025-04-13"}, {"id": "9e92d0c", "title": "Restore shortcuts after timeline resets", "files": [["studio/shortcuts.ts", 1, 34], ["studio/timeline.ts", 83, 23], ["studio/history.ts", 27, 32], ["studio/transport.ts", 47, 37], ["studio/tracks.ts", 16, 9]], "date": "2025-04-15"}, {"id": "a745bca", "title": "Connect piano to slider", "files": [["ui/piano.ts", 31, 18], ["ui/slider.ts", 74, 38], ["ui/spectrum.ts", 81, 31], ["midi/sustain.ts", 80, 8], ["midi/control.ts", 34, 3], ["audio/mixer.ts", 40, 7], ["studio/transport.ts", 4, 38]], "date": "2025-04-17"}, {"id": "3ba51ed", "title": "Restore meter after piano resets", "files": [["ui/meter.ts", 57, 17], ["ui/piano.ts", 63, 5], ["midi/clock.ts", 60, 27], ["midi/message.ts", 32, 34]], "date": "2025-04-19"}, {"id": "17e7456", "title": "Reduce allocations in clipboard and layout", "files": [["studio/clipboard.ts", 56, 28], ["studio/layout.ts", 26, 26], ["studio/transport.ts", 86, 35], ["studio/selection.ts", 30, 20], ["studio/editor.ts", 89, 10]], "date": "2025-04-21"}, {"id": "c0fcab7", "title": "Reduce allocations in input and learn", "files": [["midi/input.ts", 44, 22], ["midi/learn.ts", 75, 11], ["midi/channel.ts", 63, 22], ["midi/control.ts", 56, 17], ["midi/output.ts", 1, 11], ["sync/transport.ts", 48, 35], ["sync/events.ts", 3, 18]], "date": "2025-04-23"}, {"id": "31fa9f6", "title": "Handle events changes in state", "files": [["sync/events.ts", 23, 31], ["sync/state.ts", 50, 27], ["sync/protocol.ts", 75, 38], ["sync/room.ts", 66, 21], ["studio/timeline.ts", 70, 4], ["studio/session.ts", 39, 37], ["audio/mixer.ts", 81, 23], ["studio/transport.ts", 43, 34]], "date": "2025-04-25"}, {"id": "af5d3e6", "title": "Test input during chorus updates", "files": [["audio/input.ts", 26, 14], ["audio/chorus.ts", 76, 31], ["audio/gain.ts", 90, 10], ["audio/compressor.ts", 79, 2]], "date": "2025-04-27"}, {"id": "7761a77", "title": "Restore slider after knob resets", "files": [["ui/slider.ts", 85, 16], ["ui/knob.ts", 47, 8], ["ui/toolbar.ts", 38, 36], ["ui/spectrum.ts", 6, 14], ["storage/presets.ts", 26, 36], ["storage/metadata.ts", 31, 18]], "date": "2025-04-29"}, {"id": "8afc172", "title": "Reduce allocations in presets and metadata", "files": [["storage/presets.ts", 77, 14], ["storage/metadata.ts", 49, 20], ["storage/import.ts", 39, 11], ["storage/project.ts", 83, 16]], "date": "2025-05-01"}, {"id": "c865866", "title": "Reduce allocations in project and snapshot", "files": [["storage/project.ts", 86, 11], ["storage/snapshot.ts", 67, 21], ["storage/import.ts", 61, 4], ["storage/schema.ts", 10, 12], ["storage/cache.ts", 44, 13], ["audio/mixer.ts", 22, 24], ["studio/transport.ts", 58, 22]], "date": "2025-05-03"}, {"id": "f0e083b", "title": "Test device during input updates", "files": [["midi/device.ts", 92, 0], ["midi/input.ts", 39, 10], ["midi/clock.ts", 50, 17], ["midi/control.ts", 15, 31], ["audio/pan.ts", 59, 20], ["audio/output.ts", 81, 2]], "date": "2025-05-05"}, {"id": "ac41cbd", "title": "Reduce allocations in broadcast and queue", "files": [["sync/broadcast.ts", 8, 12], ["sync/queue.ts", 83, 13], ["storage/snapshot.ts", 55, 27], ["storage/presets.ts", 84, 28]], "date": "2025-05-07"}, {"id": "7fed803", "title": "Connect knob to piano", "files": [["ui/knob.ts", 45, 14], ["ui/piano.ts", 85, 4]], "date": "2025-05-09"}, {"id": "ae035d6", "title": "Test events during retry updates", "files": [["sync/events.ts", 20, 21], ["sync/retry.ts", 9, 21], ["sync/protocol.ts", 37, 29], ["sync/peer.ts", 59, 7], ["sync/queue.ts", 68, 34], ["midi/input.ts", 53, 26], ["midi/learn.ts", 30, 8], ["audio/mixer.ts", 84, 36], ["studio/transport.ts", 22, 1]], "date": "2025-05-11"}, {"id": "2bf328c", "title": "Connect presets to snapshot", "files": [["storage/presets.ts", 80, 20], ["storage/snapshot.ts", 65, 13], ["storage/project.ts", 48, 3], ["audio/delay.ts", 22, 32], ["audio/pan.ts", 40, 30]], "date": "2025-05-13"}, {"id": "69dc608", "title": "Restore latency after socket resets", "files": [["sync/latency.ts", 16, 27], ["sync/socket.ts", 36, 25]], "date": "2025-05-15"}, {"id": "ab8b662", "title": "Refactor slider and meter", "files": [["ui/slider.ts", 5, 23], ["ui/meter.ts", 28, 14], ["ui/waveform.ts", 57, 29], ["storage/import.ts", 65, 34], ["storage/presets.ts", 70, 28]], "date": "2025-05-17"}, {"id": "223f747", "title": "Handle cache changes in codec", "files": [["storage/cache.ts", 41, 25], ["storage/codec.ts", 16, 1], ["storage/metadata.ts", 24, 32], ["ui/menu.ts", 59, 2], ["ui/theme.ts", 33, 28], ["audio/mixer.ts", 82, 25], ["studio/transport.ts", 86, 33]], "date": "2025-05-19"}, {"id": "0cd33be", "title": "Restore theme after knob resets", "files": [["ui/theme.ts", 56, 1], ["ui/knob.ts", 20, 21], ["ui/button.ts", 13, 20]], "date": "2025-05-21"}, {"id": "5d92de5", "title": "Restore socket after latency resets", "files": [["sync/socket.ts", 8, 15], ["sync/latency.ts", 22, 6], ["sync/transport.ts", 49, 26], ["studio/zoom.ts", 36, 18], ["studio/tracks.ts", 88, 0]], "date": "2025-05-23"}, {"id": "9a1fcf1", "title": "Restore tools after session resets", "files": [["studio/tools.ts", 87, 23], ["studio/session.ts", 29, 28], ["studio/history.ts", 88, 4], ["studio/ruler.ts", 58, 14], ["midi/notes.ts", 30, 1], ["midi/learn.ts", 79, 3]], "date": "2025-05-25"}, {"id": "8d01b0c", "title": "Test sustain during output updates", "files": [["midi/sustain.ts", 47, 1], ["midi/output.ts", 90, 6], ["audio/mixer.ts", 34, 23], ["studio/transport.ts", 5, 17]], "date": "2025-05-27"}, {"id": "cbd0ed3", "title": "Refactor chorus and input", "files": [["audio/chorus.ts", 16, 3], ["audio/input.ts", 32, 31], ["audio/eq.ts", 40, 25], ["audio/reverb.ts", 84, 24], ["studio/editor.ts", 51, 33], ["studio/zoom.ts", 52, 32]], "date": "2025-05-29"}, {"id": "90ec36e", "title": "Restore velocity after sustain resets", "files": [["midi/velocity.ts", 28, 0], ["midi/sustain.ts", 21, 18], ["studio/transport.ts", 45, 30], ["studio/session.ts", 16, 2]], "date": "2025-05-31"}, {"id": "795a4de", "title": "Reduce allocations in retry and state", "files": [["sync/retry.ts", 7, 24], ["sync/state.ts", 26, 14], ["sync/transport.ts", 52, 17], ["sync/room.ts", 28, 11], ["sync/peer.ts", 1, 16]], "date": "2025-06-02"}, {"id": "27ec52d", "title": "Refactor editor and tools", "files": [["studio/editor.ts", 46, 10], ["studio/tools.ts", 23, 28], ["studio/zoom.ts", 50, 0], ["studio/history.ts", 70, 8], ["ui/waveform.ts", 87, 38], ["ui/piano.ts", 40, 16], ["audio/mixer.ts", 52, 37], ["studio/transport.ts", 21, 38]], "date": "2025-06-04"}, {"id": "5b3ea01", "title": "Handle panel changes in waveform", "files": [["ui/panel.ts", 57, 15], ["ui/waveform.ts", 66, 36], ["ui/toast.ts", 66, 27], ["audio/delay.ts", 37, 12], ["audio/pitch.ts", 86, 16]], "date": "2025-06-06"}, {"id": "1955bf1", "title": "Handle queue changes in client", "files": [["sync/queue.ts", 70, 22], ["sync/client.ts", 91, 6]], "date": "2025-06-08"}, {"id": "c6b03bc", "title": "Handle piano changes in theme", "files": [["ui/piano.ts", 83, 19], ["ui/theme.ts", 6, 34], ["ui/meter.ts", 39, 3], ["ui/toast.ts", 47, 1], ["audio/chorus.ts", 84, 26], ["audio/noise.ts", 7, 27]], "date": "2025-06-10"}, {"id": "b9b76a9", "title": "Connect knob to piano", "files": [["ui/knob.ts", 34, 37], ["ui/piano.ts", 1, 13], ["ui/spectrum.ts", 90, 24], ["ui/panel.ts", 73, 26], ["studio/ruler.ts", 88, 27], ["studio/session.ts", 56, 25], ["audio/mixer.ts", 48, 37], ["studio/transport.ts", 56, 27]], "date": "2025-06-12"}, {"id": "5032a61", "title": "Connect state to transport", "files": [["sync/state.ts", 6, 15], ["sync/transport.ts", 79, 18], ["sync/latency.ts", 32, 27], ["sync/client.ts", 36, 36]], "date": "2025-06-14"}, {"id": "f77bd3c", "title": "Handle gain changes in mixer", "files": [["audio/gain.ts", 7, 3], ["audio/mixer.ts", 18, 24], ["audio/sample.ts", 43, 36], ["ui/piano.ts", 10, 15], ["ui/panel.ts", 17, 9]], "date": "2025-06-16"}, {"id": "f028a46", "title": "Refactor shortcuts and tools", "files": [["studio/shortcuts.ts", 66, 31], ["studio/tools.ts", 90, 8], ["audio/envelope.ts", 31, 36], ["audio/reverb.ts", 5, 25]], "date": "2025-06-18"}, {"id": "a2dce42", "title": "Connect metadata to cache", "files": [["storage/metadata.ts", 69, 20], ["storage/cache.ts", 11, 29], ["storage/export.ts", 45, 21], ["audio/mixer.ts", 65, 31], ["studio/transport.ts", 1, 3]], "date": "2025-06-20"}, {"id": "05ee1ba", "title": "Connect codec to snapshot", "files": [["storage/codec.ts", 21, 4], ["storage/snapshot.ts", 90, 30], ["storage/schema.ts", 78, 33], ["storage/index.ts", 71, 10], ["studio/timeline.ts", 67, 11], ["studio/selection.ts", 76, 29]], "date": "2025-06-22"}, {"id": "3801ee2", "title": "Connect envelope to reverb", "files": [["audio/envelope.ts", 87, 15], ["audio/reverb.ts", 52, 29], ["sync/broadcast.ts", 91, 36], ["sync/transport.ts", 71, 35]], "date": "2025-06-24"}, {"id": "2f96767", "title": "Refactor grid and clipboard", "files": [["studio/grid.ts", 76, 8], ["studio/clipboard.ts", 17, 28], ["studio/editor.ts", 83, 12], ["studio/selection.ts", 8, 10], ["studio/layout.ts", 6, 27]], "date": "2025-06-26"}, {"id": "d0835b0", "title": "Reduce allocations in spectrum and panel", "files": [["ui/spectrum.ts", 75, 5], ["ui/panel.ts", 41, 21], ["ui/waveform.ts", 63, 31], ["ui/meter.ts", 68, 17], ["ui/button.ts", 68, 14], ["audio/gain.ts", 31, 0], ["audio/eq.ts", 67, 29], ["audio/mixer.ts", 88, 17], ["studio/transport.ts", 78, 20]], "date": "2025-06-28"}, {"id": "7921a47", "title": "Refactor retry and protocol", "files": [["sync/retry.ts", 73, 27], ["sync/protocol.ts", 87, 16], ["sync/peer.ts", 21, 13], ["audio/compressor.ts", 22, 8], ["audio/noise.ts", 84, 13]], "date": "2025-06-30"}, {"id": "4e6126e", "title": "Reduce allocations in latency and queue", "files": [["sync/latency.ts", 88, 7], ["sync/queue.ts", 65, 11], ["sync/state.ts", 78, 33], ["sync/socket.ts", 49, 19]], "date": "2025-07-02"}, {"id": "c5f0ab2", "title": "Restore meter after waveform resets", "files": [["ui/meter.ts", 16, 13], ["ui/waveform.ts", 30, 4], ["ui/toolbar.ts", 82, 0], ["ui/piano.ts", 52, 6], ["ui/icons.ts", 9, 20], ["ui/theme.ts", 71, 4]], "date": "2025-07-04"}, {"id": "aafd391", "title": "Reduce allocations in input and sustain", "files": [["midi/input.ts", 81, 33], ["midi/sustain.ts", 13, 38], ["studio/tools.ts", 91, 37], ["studio/grid.ts", 50, 6], ["audio/mixer.ts", 9, 8], ["studio/transport.ts", 46, 35]], "date": "2025-07-06"}, {"id": "b2c2e93", "title": "Handle cache changes in index", "files": [["storage/cache.ts", 47, 2], ["storage/index.ts", 33, 32]], "date": "2025-07-08"}, {"id": "f052aa7", "title": "Restore device after input resets", "files": [["midi/device.ts", 16, 9], ["midi/input.ts", 90, 38], ["midi/clock.ts", 46, 10], ["storage/import.ts", 43, 32], ["storage/presets.ts", 81, 19]], "date": "2025-07-10"}, {"id": "87ecc43", "title": "Restore envelope after filter resets", "files": [["audio/envelope.ts", 89, 17], ["audio/filter.ts", 12, 18], ["audio/gain.ts", 10, 11], ["audio/noise.ts", 83, 34], ["sync/protocol.ts", 52, 5], ["sync/latency.ts", 31, 1]], "date": "2025-07-12"}, {"id": "78566f1", "title": "Refactor waveform and knob", "files": [["ui/waveform.ts", 4, 14], ["ui/knob.ts", 68, 10], ["ui/dialog.ts", 25, 18], ["ui/piano.ts", 8, 37], ["audio/mixer.ts", 30, 23], ["studio/transport.ts", 32, 20]], "date": "2025-07-14"}, {"id": "b3c566d", "title": "Connect events to state", "files": [["sync/events.ts", 47, 14], ["sync/state.ts", 33, 21], ["sync/client.ts", 22, 7], ["storage/project.ts", 63, 15], ["storage/presets.ts", 7, 3]], "date": "2025-07-16"}, {"id": "eb344a3", "title": "Reduce allocations in output and velocity", "files": [["midi/output.ts", 48, 33], ["midi/velocity.ts", 54, 18], ["midi/channel.ts", 22, 30], ["studio/cursor.ts", 34, 32], ["studio/session.ts", 8, 3]], "date": "2025-07-18"}, {"id": "274c853", "title": "Test clipboard during session updates", "files": [["studio/clipboard.ts", 64, 4], ["studio/session.ts", 33, 12], ["studio/tracks.ts", 14, 6], ["studio/zoom.ts", 77, 31], ["studio/timeline.ts", 21, 12]], "date": "2025-07-20"}, {"id": "2da7bc6", "title": "Test compressor during delay updates", "files": [["audio/compressor.ts", 45, 23], ["audio/delay.ts", 59, 32], ["midi/device.ts", 67, 32], ["midi/velocity.ts", 23, 30], ["audio/mixer.ts", 9, 19], ["studio/transport.ts", 53, 4]], "date": "2025-07-22"}, {"id": "4287aaa", "title": "Test clipboard during timeline updates", "files": [["studio/clipboard.ts", 47, 29], ["studio/timeline.ts", 9, 37], ["studio/transport.ts", 12, 12], ["studio/ruler.ts", 36, 32], ["studio/editor.ts", 90, 34], ["sync/queue.ts", 92, 3], ["sync/protocol.ts", 41, 14]], "date": "2025-07-24"}, {"id": "297621e", "title": "Reduce allocations in state and room", "files": [["sync/state.ts", 89, 4], ["sync/room.ts", 88, 23]], "date": "2025-07-26"}, {"id": "239c7fe", "title": "Connect protocol to state", "files": [["sync/protocol.ts", 68, 7], ["sync/state.ts", 46, 21], ["sync/client.ts", 62, 38], ["audio/envelope.ts", 51, 31], ["audio/compressor.ts", 45, 32]], "date": "2025-07-28"}, {"id": "93fcbf1", "title": "Handle menu changes in knob", "files": [["ui/menu.ts", 75, 0], ["ui/knob.ts", 1, 24], ["storage/cache.ts", 64, 22], ["storage/project.ts", 29, 37], ["audio/mixer.ts", 86, 7], ["studio/transport.ts", 65, 24]], "date": "2025-07-30"}, {"id": "aaca5ff", "title": "Restore selection after ruler resets", "files": [["studio/selection.ts", 81, 9], ["studio/ruler.ts", 72, 7], ["studio/layout.ts", 80, 12], ["studio/tracks.ts", 35, 19]], "date": "2025-08-01"}, {"id": "441b569", "title": "Test index during codec updates", "files": [["storage/index.ts", 49, 29], ["storage/codec.ts", 48, 32], ["audio/output.ts", 7, 3], ["audio/filter.ts", 68, 2]], "date": "2025-08-03"}, {"id": "8fb904c", "title": "Connect editor to selection", "files": [["studio/editor.ts", 82, 5], ["studio/selection.ts", 42, 19], ["studio/timeline.ts", 59, 31], ["studio/tools.ts", 12, 1], ["midi/message.ts", 54, 16], ["midi/clock.ts", 79, 35]], "date": "2025-08-05"}, {"id": "8a198b9", "title": "Restore gain after noise resets", "files": [["audio/gain.ts", 38, 28], ["audio/noise.ts", 8, 38], ["audio/mixer.ts", 87, 36], ["studio/transport.ts", 12, 35]], "date": "2025-08-07"}, {"id": "67a0310", "title": "Reduce allocations in eq and output", "files": [["audio/eq.ts", 26, 37], ["audio/output.ts", 41, 5], ["audio/filter.ts", 69, 7], ["audio/delay.ts", 50, 29], ["audio/compressor.ts", 38, 14], ["ui/waveform.ts", 38, 0], ["ui/knob.ts", 56, 21]], "date": "2025-08-09"}, {"id": "e2f29dd", "title": "Handle project changes in cache", "files": [["storage/project.ts", 29, 34], ["storage/cache.ts", 55, 17], ["storage/import.ts", 89, 27], ["storage/schema.ts", 87, 22], ["ui/piano.ts", 38, 8], ["ui/button.ts", 62, 13]], "date": "2025-08-11"}, {"id": "865d0e6", "title": "Refactor transport and room", "files": [["sync/transport.ts", 66, 5], ["sync/room.ts", 5, 37], ["sync/peer.ts", 42, 6], ["sync/client.ts", 68, 17]], "date": "2025-08-13"}, {"id": "001a2f0", "title": "Handle tools changes in history", "files": [["studio/tools.ts", 32, 7], ["studio/history.ts", 69, 16], ["studio/session.ts", 51, 7], ["studio/cursor.ts", 21, 38], ["studio/grid.ts", 4, 0], ["audio/sample.ts", 68, 7], ["audio/input.ts", 40, 32], ["audio/mixer.ts", 92, 3], ["studio/transport.ts", 12, 24]], "date": "2025-08-15"}, {"id": "7339a92", "title": "Refactor selection and history", "files": [["studio/selection.ts", 72, 17], ["studio/history.ts", 78, 24], ["studio/ruler.ts", 65, 4], ["audio/output.ts", 61, 12], ["audio/reverb.ts", 77, 1]], "date": "2025-08-17"}, {"id": "925e082", "title": "Connect mapping to control", "files": [["midi/mapping.ts", 82, 5], ["midi/control.ts", 86, 27], ["midi/channel.ts", 84, 38]], "date": "2025-08-19"}, {"id": "37e3669", "title": "Reduce allocations in history and selection", "files": [["studio/history.ts", 38, 23], ["studio/selection.ts", 22, 28], ["studio/ruler.ts", 67, 6], ["studio/transport.ts", 45, 19], ["studio/shortcuts.ts", 29, 37], ["audio/eq.ts", 85, 38], ["audio/noise.ts", 42, 14]], "date": "2025-08-21"}, {"id": "b614833", "title": "Refactor noise and gain", "files": [["audio/noise.ts", 42, 27], ["audio/gain.ts", 23, 18], ["audio/pan.ts", 47, 32], ["audio/compressor.ts", 64, 35], ["audio/mixer.ts", 57, 26], ["studio/transport.ts", 48, 35]], "date": "2025-08-23"}, {"id": "c7a1542", "title": "Refactor notes and control", "files": [["midi/notes.ts", 63, 0], ["midi/control.ts", 14, 2], ["midi/mapping.ts", 78, 21], ["midi/clock.ts", 45, 12], ["midi/sustain.ts", 78, 31]], "date": "2025-08-25"}, {"id": "181cdb1", "title": "Connect editor to clipboard", "files": [["studio/editor.ts", 67, 35], ["studio/clipboard.ts", 90, 21], ["studio/selection.ts", 82, 16], ["studio/history.ts", 39, 29], ["ui/slider.ts", 25, 0], ["ui/toolbar.ts", 15, 35]], "date": "2025-08-27"}, {"id": "efcac51", "title": "Refactor metadata and snapshot", "files": [["storage/metadata.ts", 14, 17], ["storage/snapshot.ts", 78, 26], ["storage/schema.ts", 30, 24], ["storage/import.ts", 56, 17], ["storage/export.ts", 17, 24], ["midi/notes.ts", 1, 1], ["midi/device.ts", 36, 36]], "date": "2025-08-29"}, {"id": "426086b", "title": "Test compressor during delay updates", "files": [["audio/compressor.ts", 51, 29], ["audio/delay.ts", 68, 35], ["audio/output.ts", 75, 4], ["audio/noise.ts", 75, 24], ["audio/mixer.ts", 9, 25], ["studio/transport.ts", 41, 34]], "date": "2025-08-31"}, {"id": "629692e", "title": "Restore notes after input resets", "files": [["midi/notes.ts", 6, 32], ["midi/input.ts", 53, 13], ["midi/sustain.ts", 54, 38], ["midi/clock.ts", 63, 21], ["midi/control.ts", 35, 22], ["studio/zoom.ts", 35, 21], ["studio/editor.ts", 18, 19]], "date": "2025-09-02"}, {"id": "cc632c4", "title": "Test mapping during sustain updates", "files": [["midi/mapping.ts", 91, 24], ["midi/sustain.ts", 62, 37], ["midi/input.ts", 63, 10], ["audio/limiter.ts", 68, 9], ["audio/envelope.ts", 71, 2]], "date": "2025-09-04"}, {"id": "69da45e", "title": "Test dialog during toast updates", "files": [["ui/dialog.ts", 73, 38], ["ui/toast.ts", 26, 32], ["ui/meter.ts", 21, 15]], "date": "2025-09-06"}, {"id": "fb0d2e5", "title": "Test noise during sample updates", "files": [["audio/noise.ts", 92, 11], ["audio/sample.ts", 28, 7], ["audio/gain.ts", 25, 11], ["audio/eq.ts", 85, 17], ["audio/delay.ts", 33, 31], ["audio/input.ts", 87, 35], ["audio/mixer.ts", 62, 36], ["studio/transport.ts", 48, 22]], "date": "2025-09-08"}, {"id": "b9d7302", "title": "Restore cursor after layout resets", "files": [["studio/cursor.ts", 40, 5], ["studio/layout.ts", 9, 22], ["midi/message.ts", 29, 20], ["midi/velocity.ts", 58, 31]], "date": "2025-09-10"}, {"id": "ba3a714", "title": "Connect presets to index", "files": [["storage/presets.ts", 8, 30], ["storage/index.ts", 78, 4], ["storage/cache.ts", 23, 15], ["storage/metadata.ts", 66, 31], ["storage/schema.ts", 91, 11]], "date": "2025-09-12"}, {"id": "03b8f04", "title": "Handle spectrum changes in panel", "files": [["ui/spectrum.ts", 56, 10], ["ui/panel.ts", 92, 25], ["ui/waveform.ts", 13, 28], ["ui/knob.ts", 44, 3], ["audio/filter.ts", 55, 18], ["audio/mixer.ts", 55, 23]], "date": "2025-09-14"}, {"id": "baff07e", "title": "Handle tools changes in ruler", "files": [["studio/tools.ts", 68, 6], ["studio/ruler.ts", 14, 15], ["audio/output.ts", 60, 0], ["audio/compressor.ts", 24, 7], ["audio/mixer.ts", 1, 15], ["studio/transport.ts", 44, 26]], "date": "2025-09-16"}, {"id": "6bd3ac7", "title": "Reduce allocations in input and envelope", "files": [["audio/input.ts", 48, 11], ["audio/envelope.ts", 73, 4], ["audio/gain.ts", 34, 24], ["audio/reverb.ts", 75, 7]], "date": "2025-09-18"}, {"id": "5404220", "title": "Restore history after tracks resets", "files": [["studio/history.ts", 29, 33], ["studio/tracks.ts", 53, 38], ["studio/selection.ts", 1, 34], ["studio/tools.ts", 61, 0], ["storage/schema.ts", 15, 0], ["storage/presets.ts", 46, 6]], "date": "2025-09-20"}, {"id": "bd90dd7", "title": "Reduce allocations in button and menu", "files": [["ui/button.ts", 9, 19], ["ui/menu.ts", 63, 1], ["ui/meter.ts", 34, 16], ["ui/toolbar.ts", 13, 20], ["ui/spectrum.ts", 29, 6], ["midi/sustain.ts", 55, 13], ["midi/mapping.ts", 58, 13]], "date": "2025-09-22"}], "demo": true};
+/* Count unique touches per commit. Exclude bulk edits from pair evidence. */
+function analyze(commits) {
+  const files = new Map();
+  for (const commit of commits) {
+    const names = [...new Set(commit.files.map(row => row[0]))];
+    for (const path of names) {
+      if (!files.has(path)) files.set(path, {
+        path, touches: 0, eligible: 0, churn: 0, pairs: new Map()
+      });
+      const file = files.get(path);
+      file.touches++;
+      file.last = commit;
+      if (names.length > 30) continue;
+      file.eligible++;
+      for (const other of names) {
+        if (other !== path) file.pairs.set(other, (file.pairs.get(other) || 0) + 1);
+      }
+    }
+    for (const [path, plus, minus] of commit.files) files.get(path).churn += plus + minus;
+  }
+  return [...files.values()].sort((a,b) => b.touches-a.touches || b.churn-a.churn);
+}
+if (typeof module !== "undefined") module.exports = {analyze};
+
+const $ = id => document.getElementById(id);
+const commits = data.commits, total = commits.length;
+const colors = ["#91f5c7","#a7abff","#ff987b","#f3d079","#65cfff","#ef96cf","#b8d97e"];
+const folder = path => path.includes("/") ? path.split("/")[0] : ".";
+const full = analyze(commits);
+const dirs = [...new Set(full.map(f=>folder(f.path)))].sort();
+const palette = new Map(dirs.map((d,i)=>[d,colors[i%colors.length]]));
+const color = path => palette.get(folder(path));
+const topFiles = full.slice(0,100).sort((a,b)=>folder(a.path).localeCompare(folder(b.path)) || a.path.localeCompare(b.path));
+const groups = [...new Set(topFiles.map(f=>folder(f.path)))];
+const tau = Math.PI*2, gap = Math.min(.08,2/groups.length);
+const step = (tau-gap*groups.length)/topFiles.length;
+const points = new Map();
+const polar = (a,r) => [Math.sin(a)*r,-Math.cos(a)*r];
+const sectors = [];
+let angle = gap/2;
+for(const group of groups){
+  const start = angle;
+  for(const f of topFiles.filter(f=>folder(f.path)===group)){
+    points.set(f.path,polar(angle+step/2,202));
+    angle+=step;
+  }
+  sectors.push({group,start,end:angle});
+  angle+=gap;
+}
+function svg(parent,tag,attrs,text){
+  const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+  for(const [key,value] of Object.entries(attrs)) el.setAttribute(key,value);
+  if(text!==undefined) el.textContent=text;
+  parent.append(el);
+  return el;
+}
+function element(tag,text,cls){
+  const el=document.createElement(tag);
+  if(cls) el.className=cls;
+  el.textContent=text;
+  return el;
+}
+let frame=total, timer, selected=null;
+function inspect(path){
+  stop();
+  selected=path;
+  draw();
+  if(innerWidth<=850) $("detail").scrollIntoView({block:"start"});
+  else document.querySelector("aside").scrollTop=0;
+}
+function drawMap(files,active){
+  const map=$("map");
+  map.replaceChildren();
+  $("tip").hidden=true;
+
+  const visible=files.filter(f=>points.has(f.path));
+  $("count").textContent=visible.length+" of "+files.length+" paths";
+  for(const r of [80,140,202,229])
+    svg(map,"circle",{r,fill:"none",stroke:"#253035","stroke-dasharray":r===229?"1 5":"2 6"});
+  for(const {group,start,end} of sectors){
+    const mid=(start+end)/2, [x,y]=polar(mid,258), fill=palette.get(group);
+    const appeared=visible.some(f=>folder(f.path)===group);
+    if(!appeared) continue;
+    svg(map,"path",{d:"M"+polar(start,223)+" A223 223 0 "+Number(end-start>Math.PI)+" 1 "+polar(end,223),fill:"none",stroke:fill,"stroke-width":4});
+    if(end-start>.28 || groups.length<9)
+      svg(map,"text",{x,y,fill,"font-size":17,"font-family":"Consolas,monospace","text-anchor":Math.abs(x)<42?"middle":x>0?"start":"end","dominant-baseline":"middle"},group==="."?"root":group.slice(0,9));
+  }
+  const links=[];
+  for(const f of visible) for(const [other,n] of f.pairs){
+    if(f.path>=other || !points.has(other)) continue;
+    const hot=selected ? [other,f.path].includes(selected) : active.has(other)&&active.has(f.path);
+    links.push({a:f.path,b:other,n,hot});
+  }
+  links.sort((a,b)=>Number(b.hot)-Number(a.hot)||b.n-a.n);
+  for(const {a,b,n,hot} of links.slice(0,450).reverse()){
+    const [x,y]=points.get(a),[u,v]=points.get(b);
+    const line=svg(map,"path",{d:"M"+[x,y]+" Q"+[(x+u)*.21,(y+v)*.21]+" "+[u,v],
+      stroke:hot?"#e1fff1":color(a),fill:"none",opacity:hot?.87:selected?.045:Math.min(.44,.11+n*.045),
+      "stroke-width":hot?1.9:Math.min(3,.6+n*.24)});
+    if(timer && hot && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      line.animate([{strokeDasharray:"0 600"},{strokeDasharray:"600 600"}],{duration:450/+$("speed").value});
+  }
+  for(const f of visible){
+    const [cx,cy]=points.get(f.path), hot=selected?selected===f.path:active.has(f.path);
+    const g=svg(map,"g",{role:"button",tabindex:0,"aria-label":f.path});
+    const r=Math.min(9,2.6+Math.sqrt(f.touches)*1.1);
+    if(hot) svg(g,"circle",{cx,cy,r:r+5,stroke:color(f.path),fill:"none"});
+    svg(g,"circle",{cx,cy,r,fill:hot?"white":color(f.path)});
+    svg(g,"circle",{cx,cy,r:Math.max(8,r),fill:"transparent"});
+    if(hot && timer && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      g.animate([{opacity:.2},{opacity:1}],{duration:350/+$("speed").value});
+    g.onclick=()=>inspect(f.path);
+    g.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();inspect(f.path)}};
+    g.onmouseenter=g.onfocus=()=>{
+      const t=$("tip");
+      t.textContent=f.path+" · "+f.touches+" commits";
+      t.hidden=false;
+      t.style.left=Math.min(map.clientWidth-t.offsetWidth-6,Math.max(6,g.getBoundingClientRect().left))+"px";
+      t.style.top=Math.max(0,g.getBoundingClientRect().top-map.getBoundingClientRect().top-36)+"px";
+    };
+    g.onmouseleave=g.onblur=()=>$("tip").hidden=true;
+  }
+}
+function fileRow(path,value){
+  const row=element("button","","file"), dot=element("i","");
+  dot.style.background=color(path);
+  row.title=path;
+  row.append(dot,element("span",path),element("small",value));
+  row.onclick=()=>inspect(path);
+  return row;
+}
+function draw(){
+  const c=commits[frame-1], files=analyze(commits.slice(0,frame));
+  const focus=files.find(f=>f.path===selected);
+  if(!focus) selected=null;
+  drawMap(files,new Set(c.files.map(row=>row[0])));
+  $("hash").textContent=c.id;
+  $("date").textContent=c.date;
+  $("subject").textContent=c.title || "Untitled commit";
+  $("changed").textContent=c.files.length+" file"+(c.files.length===1?"":"s");
+  $("plus").textContent="+"+c.files.reduce((s,r)=>s+r[1],0);
+  $("minus").textContent="−"+c.files.reduce((s,r)=>s+r[2],0);
+  const panel=$("detail");
+  panel.replaceChildren();
+  if(focus){
+    const back=element("button","Back to activity");
+    back.id="back";
+    back.onclick=()=>inspect(null);
+    panel.append(back,element("h2",focus.path),element("p",focus.touches+" commits · "+focus.churn+" lines changed"),
+      element("h2","Changed together"),element("p","Shared commits out of "+focus.eligible+" edits touching up to 30 paths."));
+    if(!focus.pairs.size) panel.append(element("p","No shared changes yet."));
+    for(const [path,n] of [...focus.pairs].sort((a,b)=>b[1]-a[1]))
+      panel.append(fileRow(path,n+" / "+focus.eligible));
+  }else{
+    panel.append(element("h2","Most active files"),element("p","Select a file to trace shared changes."));
+    for(const f of files.slice(0,6)) panel.append(fileRow(f.path,f.touches+(f.touches===1?" commit":" commits")));
+    if(!files.length) panel.append(element("p","No file changes yet."));
+    panel.append(element("hr",""),element("h2","In this commit"));
+    for(const [path,a,d] of c.files.slice(0,100)) panel.append(fileRow(path,"+"+a+" −"+d));
+    if(c.files.length>100) panel.append(element("p","First 100 paths shown."));
+  }
+  $("position").textContent=frame+" / "+total;
+  $("seek").value=frame;
+  $("prev").disabled=frame===1;
+  $("next").disabled=frame===total;
+  $("progress").setAttribute("width",frame);
+}
+function stop(){
+  clearInterval(timer);
+  timer=null;
+  $("icon").setAttribute("d","M6 2 22 12 6 22Z");
+  $("play").setAttribute("aria-label",frame===total?"Replay":"Play");
+}
+function jump(value){
+  stop();
+  frame=Math.min(total,Math.max(1,value));
+  draw();
+  stop();
+}
+function play(){
+  if(timer) return stop();
+  if(frame===total) frame=1;
+  selected=null;
+  document.querySelector("aside").scrollTop=0;
+  $("icon").setAttribute("d","M5 3h5v18H5zM14 3h5v18h-5z");
+  $("play").setAttribute("aria-label","Pause");
+  timer=setInterval(()=>{
+    frame++;
+    if(frame===total) stop();
+    draw();
+  },850/+$("speed").value);
+  draw();
+}
+$("repo").textContent=data.name;
+$("mode").textContent=data.demo?"Synthetic demo":"Local replay";
+$("seek").max=total;
+$("seek").oninput=e=>jump(+e.target.value);
+$("prev").onclick=()=>jump(frame-1);
+$("next").onclick=()=>jump(frame+1);
+$("play").onclick=play;
+$("play").disabled=total===1;
+$("speed").onchange=()=>{if(timer){stop();play()}};
+$("start").textContent=commits[0].date;
+$("finish").textContent=commits[total-1].date;
+document.onkeydown=e=>{
+  if(e.target!==document.body) return;
+  if(e.key===" " && total>1){e.preventDefault();play()}
+  if(e.key==="ArrowLeft") jump(frame-1);
+  if(e.key==="ArrowRight") jump(frame+1);
+};
+const bars=$("bars");
+bars.setAttribute("viewBox","0 0 "+total+" 40");
+const mask=svg(svg(bars,"defs",{}),"clipPath",{id:"played"});
+svg(mask,"rect",{id:"progress",height:40});
+const heights=commits.map(c=>Math.sqrt(c.files.reduce((s,r)=>s+r[1]+r[2],1)));
+const peak=heights.reduce((peak,h)=>Math.max(peak,h),1);
+const d=heights.map((h,i)=>"M"+(i+.5)+" 40v-"+(h/peak*40)).join("");
+svg(bars,"path",{d,stroke:"#414b50","stroke-width":.73});
+svg(bars,"path",{d,stroke:"#91e8c1","stroke-width":.73,"clip-path":"url(#played)"});
+jump(total);
+</script>
+</html>
+
